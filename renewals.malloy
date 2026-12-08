@@ -1,0 +1,70 @@
+##! experimental.access_modifiers
+##! experimental.givens
+##" Washington EV renewal forecasts evaluated on complete 2024 and 2025 county-years. Each forecast uses only earlier years.
+
+#" Precomputed annual renewal counts and forecasts for the 39 Washington counties with two prior calendar years of history.
+source: forecast_inputs is duckdb.table('docs/county_forecasts.parquet')
+
+#" Compare annual county workload forecasts against observed registration-renewal transaction counts.
+#(agent) Each row is one county in one forecast year. Count county-years with sample_n and count renewal transactions with observed_renewals.
+#(agent) Use mae_a and mae_b for typical county-year error, wape_a and wape_b for volume-relative error, and bias_a and bias_b for direction. Lower MAE and WAPE are better. Negative bias means too few renewals forecast.
+#(agent) Apply county and year filters to the evaluation rows after generating forecasts. Recompute percentages from filtered sums, and never average county percentages.
+source: renewals is forecast_inputs include {
+  public: *
+  internal: raw_county, raw_year, raw_actual, raw_a, raw_b
+} extend {
+  #" Washington county of the address on the transaction.
+  public dimension: county is raw_county
+  #" Calendar year being forecast, either 2024 or 2025.
+  public dimension: forecast_year is raw_year
+  #" Number of evaluated county-years, including zero-renewal years if present.
+  public measure: sample_n is count()
+  #" Sum of actual Registration Renewal transaction rows for Washington addresses in the evaluated county-years. Each transaction counts once.
+  public measure: observed_renewals is raw_actual.sum()
+  #" A forecasts each county's previous full-year renewal count. Sum across selected county-years.
+  public measure: forecast_a is raw_a.sum()
+  #" B adds the previous annual change to last year's count and floors each county forecast at zero. Sum across selected county-years.
+  public measure: forecast_b is raw_b.sum()
+  internal dimension: err_a is raw_a - raw_actual
+  internal dimension: err_b is raw_b - raw_actual
+  internal dimension: miss_a is abs(err_a)
+  internal dimension: miss_b is abs(err_b)
+  #" A's mean absolute error in renewals, averaging the absolute miss across selected county-years with equal weight.
+  public measure: mae_a is miss_a.avg()
+  #" B's mean absolute error in renewals, averaging the absolute miss across selected county-years with equal weight.
+  public measure: mae_b is miss_b.avg()
+  #" A's total absolute miss divided by total actual renewals. Undefined if actual renewals sum to zero.
+  public measure: wape_a is miss_a.sum() / nullif(observed_renewals, 0)
+  #" B's total absolute miss divided by total actual renewals. Undefined if actual renewals sum to zero.
+  public measure: wape_b is miss_b.sum() / nullif(observed_renewals, 0)
+  #" A's mean signed error per county-year, forecast minus actual. Negative means underforecast.
+  public measure: bias_a is err_a.avg()
+  #" B's mean signed error per county-year, forecast minus actual. Negative means underforecast.
+  public measure: bias_b is err_b.avg()
+  #" A's mean absolute error minus B's in renewals per county-year. Positive favors B.
+  public measure: mae_saved is mae_a - mae_b
+  #" A's volume-relative error minus B's, expressed as a fraction. Multiply by 100 to display percentage points.
+  public measure: wape_gap is wape_a - wape_b
+  #" Change in mean signed error from A to B in renewals per county-year. Read alongside the two signed values.
+  public measure: bias_change is bias_b - bias_a
+}
+
+given:
+  # label="County" control=multiselect suggest { query=county_options dimension=county }
+  COUNTY_PICK :: filter<string> is f''
+  # label="Forecast years" range_min=2024 range_max=2025 suggest { query=year_options dimension=forecast_year }
+  YEAR_PICK :: filter<number> is f''
+
+#" Counties present for the selected backtest years.
+query: county_options is renewals -> {
+  where: forecast_year ~ $YEAR_PICK
+  group_by: county
+  order_by: county asc
+  limit: 39
+}
+#" Available evaluation years for the selected counties.
+query: year_options is renewals -> {
+  where: county ~ $COUNTY_PICK
+  group_by: forecast_year
+  order_by: forecast_year asc
+}

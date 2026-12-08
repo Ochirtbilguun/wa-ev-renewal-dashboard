@@ -1,0 +1,26 @@
+##! experimental.givens
+import "../index.malloy"
+
+#" Compare the rules over all selected county-years. Each metric uses the identical evaluation sample.
+# artifact { title="Plan for county EV renewals" }
+query: scorecard is renewals -> {
+  where: county ~ $COUNTY_PICK, forecast_year ~ $YEAR_PICK
+  aggregate: sample_n, observed_renewals, forecast_a, forecast_b, mae_a, mae_b, mae_saved, wape_a, wape_b, wape_gap, bias_a, bias_b, bias_change
+}
+
+#" Up to eight counties with the largest baseline mean absolute error under the active filters. Each model is scored on identical county-years.
+query: county_comparison is renewals -> {
+  where: county ~ $COUNTY_PICK, forecast_year ~ $YEAR_PICK
+  group_by: county
+  aggregate: mae_a, mae_b, mae_saved, observed_renewals, sample_n
+  order_by: mae_a desc, county asc
+  limit: 8
+}
+
+#" Time breakdown of actual and predicted renewals and the mean absolute error of both rules.
+query: year_comparison is renewals -> {
+  where: county ~ $COUNTY_PICK, forecast_year ~ $YEAR_PICK
+  group_by: forecast_year
+  aggregate: observed_renewals, forecast_a, forecast_b, mae_a, mae_b, bias_b, sample_n
+  order_by: forecast_year asc
+}

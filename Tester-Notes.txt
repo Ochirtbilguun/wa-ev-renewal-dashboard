@@ -1,0 +1,21 @@
+WASHINGTON EV RENEWAL DASHBOARD
+Two short feedback sessions
+
+Choose two people who have a reason to care about renewal volume or planning for demand. A vehicle licensing or dealership title clerk and someone who plans staffing for a service counter or fleet would be good fits. Record roles only.
+
+1. Open the Decision dashboard. Show it for five seconds, hide it, and ask “What stood out?” Write the answer in their words.
+2. Show the React and Plotly pages. Use React first for one person and Plotly first for the other. Start each version with the same county and year settings. Leave Hover details set to With context.
+3. Give the same task to both: “Imagine you plan renewal workload for Spokane County. Which forecast would you use for next year, and what number on the dashboard convinced you?” Give them control and watch without coaching.
+4. Ask “Which version helped you decide, and why? Show me where.” Ask what they wanted to know first, what they expected on hover or click, which menu they used or ignored, and what was confusing or missing.
+
+Copy the following block twice and send the short answers back. A voice note is fine.
+
+Role / why this decision matters to them:
+First thing they remembered after five seconds:
+Forecast chosen and the number they used:
+Which page they preferred (React or Plotly) and why:
+What you saw them do, including where they got stuck:
+What they expected on hover or click; menu used or ignored:
+Anything missing, confusing, or worth changing:
+
+Keep their actual words where possible. Different answers are useful. The final reflection will describe the change made after their feedback.

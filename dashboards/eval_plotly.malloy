@@ -1,0 +1,12 @@
+##! experimental.givens
+import "../index.malloy"
+
+#" Up to eight counties with the largest baseline mean absolute error under the active filters. Each model is scored on identical county-years.
+# artifact { title="Where does a trend forecast reduce the miss?" }
+query: county_comparison is renewals -> {
+  where: county ~ $COUNTY_PICK, forecast_year ~ $YEAR_PICK
+  group_by: county
+  aggregate: mae_a, mae_b, mae_saved, observed_renewals, sample_n
+  order_by: mae_a desc, county asc
+  limit: 8
+}

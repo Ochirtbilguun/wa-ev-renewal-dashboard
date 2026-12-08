@@ -1,0 +1,123 @@
+##! experimental.givens
+#" One row per title or registration transaction at a Washington address during 2022 through 2025.
+source: ev_raw is duckdb.table('docs/ev_activity.parquet') extend {
+  where: state = 'WA' and _year >= 2022 and _year <= 2025
+}
+
+#" Counts activity in the selected years and geography.
+source: ev_counts is ev_raw extend {
+  measure:
+    #" Number of transaction rows, including renewals and title activity.
+    # label="Transactions" number="#,##0"
+    transaction_count is count()
+}
+
+#" First pass at the measures, with the category tests written directly in the filters.
+source: ev_measures is ev_counts extend {
+  measure:
+    #" Rows recorded as Registration Renewal.
+    renewal_count is transaction_count { where: transaction_type = 'Registration Renewal' }
+    #" Share of all transaction rows recorded as renewals.
+    # label="Renewal share" number="0.00%"
+    pct_renewal is renewal_count / transaction_count
+    #" Transactions for vehicles classified as battery electric.
+    bev_count is transaction_count { where: clean_alternative_fuel_vehicle_type = 'Battery Electric Vehicle (BEV)' }
+    #" Battery-electric transactions divided by all transactions in the group.
+    # label="Battery-electric share" number="0.00%"
+    pct_bev is bev_count / transaction_count
+}
+
+#" Transaction records with readable year, powertrain and renewal fields.
+source: ev_classified is ev_counts extend {
+  rename: vehicle_type is clean_alternative_fuel_vehicle_type
+  dimension:
+    #" Calendar year of the title or registration transaction.
+    activity_year is _year
+    #" True only for the state's Registration Renewal transaction type.
+    is_renewal is transaction_type = 'Registration Renewal'
+    #" Short powertrain label from the state's vehicle type, with a fallback for unrecognized or missing values.
+    powertrain is vehicle_type ?
+      pick 'Battery electric' when = 'Battery Electric Vehicle (BEV)'
+      pick 'Plug-in hybrid' when = 'Plug-in Hybrid Electric Vehicle (PHEV)'
+      pick 'Hydrogen' when = 'Hydrogen Powered Vehicle'
+      else 'Other or unknown'
+    #" True for battery-electric activity. Plug-in hybrids and hydrogen vehicles are separate categories.
+    is_bev is powertrain = 'Battery electric'
+  measure:
+    #" Count of transaction rows that are registration renewals.
+    renewal_count is transaction_count { where: is_renewal }
+    #" Renewals as a share of all transaction rows in the current group.
+    # label="Renewal share" number="0.00%"
+    pct_renewal is renewal_count / transaction_count
+    #" Count of transaction rows for battery-electric vehicles.
+    bev_count is transaction_count { where: is_bev }
+    #" Battery-electric transactions as a share of all transaction rows in the current group.
+    # label="Battery-electric share" number="0.00%"
+    pct_bev is bev_count / transaction_count
+}
+
+#" Washington EV activity, with reusable definitions and four chart views.
+source: ev is ev_classified extend {
+  # label="Renewal share by year" line_chart
+  view: renewal_share_by_year is {
+    group_by: activity_year
+    aggregate: pct_renewal
+    order_by: activity_year asc
+  }
+  # label="Busiest counties" bar_chart
+  view: top_counties is {
+    group_by: county
+    aggregate: transaction_count
+    order_by: transaction_count desc, county asc
+    limit: 5
+  }
+  # label="Transactions by powertrain" bar_chart
+  view: by_powertrain is {
+    group_by: powertrain
+    aggregate: transaction_count
+    order_by: transaction_count desc, powertrain asc
+  }
+  # label="Leading vehicle makes" bar_chart
+  view: top_makes is {
+    group_by: make
+    aggregate: transaction_count
+    order_by: transaction_count desc, make asc
+    limit: 5
+  }
+}
+
+#" County reporting model. A county filter applies to both headline measures and all nested charts.
+source: ev_reports is ev extend {
+  # dashboard
+  view: county_report is {
+    aggregate: transaction_count, pct_renewal, pct_bev
+    nest: renewal_share_by_year, by_powertrain, top_makes
+  }
+}
+
+given:
+  # label="County" control=select suggest { query=county_options dimension=county }
+  COUNTY_PICK :: filter<string> is f''
+  # label="Powertrain" control=multiselect suggest { query=powertrain_options dimension=powertrain }
+  POWERTRAIN_PICK :: filter<string> is f''
+  # label="Transaction years" range_min=2022 range_max=2025 suggest { query=year_options dimension=activity_year }
+  YEAR_WINDOW :: filter<number> is f''
+
+query: county_options is ev -> {
+  where: powertrain ~ $POWERTRAIN_PICK, activity_year ~ $YEAR_WINDOW
+  group_by: county
+  order_by: county asc
+  limit: 100
+}
+
+query: powertrain_options is ev -> {
+  where: county ~ $COUNTY_PICK, activity_year ~ $YEAR_WINDOW
+  group_by: powertrain
+  order_by: powertrain asc
+}
+
+query: year_options is ev -> {
+  where: county ~ $COUNTY_PICK, powertrain ~ $POWERTRAIN_PICK
+  group_by: activity_year
+  order_by: activity_year asc
+}
